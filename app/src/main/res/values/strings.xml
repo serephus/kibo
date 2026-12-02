@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Kibo</string>
+    <string name="ime_name">Kibo Keyboard</string>
+    <string name="subtype_chinese">Kibo (中文双拼)</string>
+    <string name="subtype_english">Kibo (English)</string>
+</resources>

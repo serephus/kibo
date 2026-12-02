@@ -1,0 +1,33 @@
+# Nix
+/.direnv
+/result
+
+# Gradle
+.gradle/
+/.kotlin/
+build/
+
+# Android
+local.properties
+/captures
+.externalNativeBuild
+.cxx
+*.apk
+*.idsig
+*.aab
+
+# Signing material
+keystore.properties
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Emulator AVDs
+/.android
+
+# Dictionary generator cache
+/tools/.cache/

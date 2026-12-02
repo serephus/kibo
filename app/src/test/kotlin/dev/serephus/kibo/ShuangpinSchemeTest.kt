@@ -1,0 +1,260 @@
+package dev.serephus.kibo
+
+import dev.serephus.kibo.core.BuiltinSchemes
+import dev.serephus.kibo.core.CandidateEngine
+import dev.serephus.kibo.core.DictEntry
+import dev.serephus.kibo.core.KiboDictionary
+import dev.serephus.kibo.core.PINYIN_FINALS
+import dev.serephus.kibo.core.SchemeCodec
+import dev.serephus.kibo.core.WordFrequency
+import dev.serephus.kibo.core.ZeroInitialMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class ShuangpinSchemeTest {
+
+    @Test
+    fun xiaoheKnownCodes() {
+        val scheme = BuiltinSchemes.XIAOHE
+        assertEquals("ni", scheme.encode("ni").first())
+        assertEquals("hc", scheme.encode("hao").first())
+        assertEquals("ul", scheme.encode("shuang").first())
+        assertEquals("vs", scheme.encode("zhong").first())
+        assertEquals("xk", scheme.encode("xing").first())
+        assertEquals("jt", scheme.encode("jue").first())
+        assertEquals("nv", scheme.encode("nv").first())
+        assertEquals("ad", scheme.encode("ai").first())
+        assertEquals("ah", scheme.encode("ang").first())
+        assertEquals("er", scheme.encode("er").first())
+        assertEquals("oz", scheme.encode("ou").first())
+        assertEquals("oo", scheme.encode("o").first())
+        assertEquals("ee", scheme.encode("e").first())
+    }
+
+    @Test
+    fun nyxCustomProfileCodes() {
+        val scheme = BuiltinSchemes.NYX
+        assertEquals(ZeroInitialMode.O_PREFIX, scheme.zeroInitial)
+        assertEquals('v', scheme.zhKey)
+        assertEquals('i', scheme.chKey)
+        assertEquals('u', scheme.shKey)
+        val expected = mapOf(
+            "ai" to 'd', "an" to 'n', "ang" to 'y', "ao" to 'c',
+            "ei" to 'w', "en" to 't', "eng" to 'g', "er" to 'r',
+            "ia" to 'x', "ian" to 'm', "iang" to 'l', "iao" to 'b',
+            "ie" to 'h', "in" to 'p', "ing" to 'f', "iong" to 's', "iu" to 'q',
+            "ong" to 's', "ou" to 'z',
+            "ua" to 'x', "uai" to 'f', "uan" to 'r', "uang" to 'l',
+            "ue" to 'k', "ui" to 'v', "un" to 'j', "uo" to 'o',
+        )
+        expected.forEach { (final, key) ->
+            assertEquals("final $final", key, scheme.finals[final])
+        }
+        assertEquals('a', scheme.finals["a"])
+        assertEquals('o', scheme.finals["o"])
+        assertEquals('e', scheme.finals["e"])
+        assertEquals('i', scheme.finals["i"])
+        assertEquals('u', scheme.finals["u"])
+        assertEquals('v', scheme.finals["v"])
+        assertEquals('k', scheme.finals["ve"])
+        assertEquals('r', scheme.finals["van"])
+        assertEquals('j', scheme.finals["vn"])
+
+        assertEquals("ni", scheme.encode("ni").first())
+        assertEquals("hc", scheme.encode("hao").first())
+        assertEquals("xf", scheme.encode("xing").first())
+        assertEquals("xk", scheme.encode("xue").first())
+        assertEquals("jk", scheme.encode("jue").first())
+        assertEquals("jj", scheme.encode("jun").first())
+        assertEquals("jr", scheme.encode("juan").first())
+        assertEquals("ul", scheme.encode("shuang").first())
+        assertEquals("vs", scheme.encode("zhong").first())
+        assertEquals("nv", scheme.encode("nv").first())
+        assertEquals("oa", scheme.encode("a").first())
+        assertEquals("oe", scheme.encode("e").first())
+        assertEquals("od", scheme.encode("ai").first())
+        assertEquals("on", scheme.encode("an").first())
+        assertEquals("oy", scheme.encode("ang").first())
+        assertEquals("ow", scheme.encode("ei").first())
+        assertEquals("or", scheme.encode("er").first())
+        assertEquals("oz", scheme.encode("ou").first())
+        assertEquals("yk", scheme.encode("yue").first())
+        assertEquals("yr", scheme.encode("yuan").first())
+    }
+
+    @Test
+    fun naturalCodes() {
+        val scheme = BuiltinSchemes.ZIRANMA
+        assertEquals("nihk", scheme.encode("ni").first() + scheme.encode("hao").first())
+        assertEquals("ud", scheme.encode("shuang").first())
+        assertEquals("al", scheme.encode("ai").first())
+        assertEquals("ah", scheme.encode("ang").first())
+        assertEquals("nt", scheme.encode("nve").first())
+    }
+
+    @Test
+    fun microsoftCodes() {
+        val scheme = BuiltinSchemes.MSPY
+        assertEquals("x;", scheme.encode("xing").first())
+        assertEquals("ny", scheme.encode("nv").first())
+        assertEquals("ol", scheme.encode("ai").first())
+        assertEquals("oh", scheme.encode("ang").first())
+        assertEquals("jt", scheme.encode("jue").first())
+        assertTrue(scheme.encode("jue").contains("jv"))
+        assertEquals("ju", scheme.encode("ju").first())
+        assertTrue(scheme.encode("ju").contains("jy"))
+        assertTrue(scheme.usesSemicolon)
+    }
+
+    @Test
+    fun ziguangCodes() {
+        val scheme = BuiltinSchemes.ZIGUANG
+        assertEquals("ig", scheme.encode("shuang").first())
+        assertEquals("uh", scheme.encode("zhong").first())
+        assertEquals("xn", scheme.encode("xue").first())
+        assertEquals("op", scheme.encode("ai").first())
+        assertEquals("nv", scheme.encode("nv").first())
+        assertEquals("jn", scheme.encode("jue").first())
+        assertEquals("x;", scheme.encode("xing").first())
+        assertEquals("ii", scheme.encode("shi").first())
+    }
+
+    @Test
+    fun abcCodes() {
+        val scheme = BuiltinSchemes.ABC
+        assertEquals("vt", scheme.encode("shuang").first())
+        assertEquals("as", scheme.encode("zhong").first())
+        assertEquals("ei", scheme.encode("chi").first())
+        assertEquals("vi", scheme.encode("shi").first())
+        assertEquals("xy", scheme.encode("xing").first())
+        assertEquals("jm", scheme.encode("jue").first())
+        assertEquals("ol", scheme.encode("ai").first())
+    }
+
+    @Test
+    fun everyBuiltinCoversEveryFinal() {
+        BuiltinSchemes.ALL.forEach { scheme ->
+            PINYIN_FINALS.forEach { final ->
+                assertNotNull("${scheme.id} missing final $final", scheme.finals[final])
+            }
+            assertTrue(scheme.finals.values.all { it in 'a'..'z' || it == ';' })
+        }
+    }
+
+    @Test
+    fun customSchemeRoundTrip() {
+        val original = BuiltinSchemes.XIAOHE.copy(
+            id = "custom",
+            name = "My Scheme",
+            zeroInitial = ZeroInitialMode.O_PREFIX,
+        )
+        val decoded = SchemeCodec.decode(SchemeCodec.encode(original), BuiltinSchemes.XIAOHE)
+        assertEquals(original.name, decoded.name)
+        assertEquals(original.zhKey, decoded.zhKey)
+        assertEquals(original.chKey, decoded.chKey)
+        assertEquals(original.shKey, decoded.shKey)
+        assertEquals(original.zeroInitial, decoded.zeroInitial)
+        assertEquals(original.finals, decoded.finals)
+        assertTrue(decoded.aliases.jqxyUAsV)
+        assertFalse(decoded.aliases.ueAsV)
+    }
+
+    @Test
+    fun dictionaryAssetParsesAndMatchesCommonWords() {
+        val file = listOf(
+            File("src/main/assets/kibo_dict.bin"),
+            File("app/src/main/assets/kibo_dict.bin"),
+        ).firstOrNull { it.exists() }
+        assertNotNull("dictionary asset not found", file)
+
+        val dictionary = file!!.inputStream().use { KiboDictionary.read(it) }
+        assertTrue("dictionary too small", dictionary.entries.size > 50_000)
+        assertTrue("syllable count", dictionary.syllables.size > 400)
+        assertTrue("no 你好", dictionary.entries.any { it.word == "你好" })
+
+        val engine = CandidateEngine(BuiltinSchemes.XIAOHE, dictionary)
+        assertEquals("你好", engine.candidates("nihc").first())
+        assertEquals("中国", engine.candidates("vsgo").first())
+        assertEquals("银行", engine.candidates("ybhh").first())
+        assertEquals("重庆", engine.candidates("isqk").first())
+        assertEquals("ni hao", engine.displayPinyin("nihc"))
+
+        val ms = CandidateEngine(BuiltinSchemes.MSPY, dictionary)
+        assertEquals("你好", ms.candidates("nihk").first())
+        assertTrue(ms.candidates("x;").contains("星"))
+
+        val ziguang = CandidateEngine(BuiltinSchemes.ZIGUANG, dictionary)
+        assertEquals("双", ziguang.candidates("ig").first())
+        assertEquals("爱", ziguang.candidates("op").first())
+
+        val nyx = CandidateEngine(BuiltinSchemes.NYX, dictionary)
+        assertEquals("你好", nyx.candidates("nihc").first())
+        assertTrue(nyx.candidates("xf").contains("星"))
+        assertTrue(nyx.candidates("od").contains("爱"))
+
+        fun nyxCode(vararg syllables: String): String =
+            syllables.joinToString("") { syllable -> nyx.scheme.encode(syllable).first() }
+
+        // Sentence composition: multiple dictionary words combined into one
+        // candidate even when the complete phrase is not a dictionary entry.
+        assertEquals("我的", nyx.candidates(nyxCode("wo", "de")).first())
+        assertTrue(nyx.candidates(nyxCode("wo", "shi")).contains("我是"))
+        assertTrue(nyx.candidates(nyxCode("wo", "ai", "bei", "jing")).contains("我爱北京"))
+        assertTrue(nyx.candidates(nyxCode("wo", "bu", "zhi", "dao")).contains("我不知道"))
+        assertTrue(nyx.candidates(nyxCode("jin", "tian", "tian", "qi")).contains("今天天气"))
+        assertTrue(nyx.candidates(nyxCode("ni", "hao", "ma")).contains("你好吗"))
+        assertTrue(nyx.candidates(nyxCode("duo", "shao", "qian")).contains("多少钱"))
+
+        // A single trailing key still produces useful candidates: "wod" is
+        // wo + any syllable starting with d, before the final key is typed.
+        val partial = engine.candidates("wod")
+        assertEquals("我的", partial.first())
+        assertTrue("partial input misses 我对: $partial", partial.contains("我对"))
+        assertTrue("partial input misses 我等: $partial", partial.contains("我等"))
+        assertTrue("expected several partial candidates: $partial", partial.size >= 6)
+
+        // Curated conversational phrases are present as first-class words.
+        assertEquals("我对", engine.candidates("wodv").first())
+        assertEquals("我想", engine.candidates("woxl").first())
+        assertEquals("谢谢你", engine.candidates("xpxpni").first())
+    }
+
+    @Test
+    fun dictionaryFormatCanBeReadBack() {
+        val dictionary = KiboDictionary(
+            syllables = listOf("ni", "hao"),
+            entries = listOf(
+                DictEntry("你", intArrayOf(0), 5),
+                DictEntry("你好", intArrayOf(0, 1), 10),
+            ),
+        )
+        val engine = CandidateEngine(BuiltinSchemes.XIAOHE, dictionary)
+        assertEquals("你好", engine.candidates("nihc").first())
+        assertEquals("你", engine.candidates("ni").first())
+    }
+
+    @Test
+    fun pickedCandidatesRiseInFrequencyOrder() {
+        val dictionary = KiboDictionary(
+            syllables = listOf("ni", "hao"),
+            entries = listOf(
+                DictEntry("你", intArrayOf(0), 5000),
+                DictEntry("泥", intArrayOf(0), 900),
+                DictEntry("呢", intArrayOf(0), 100),
+            ),
+        )
+        val plain = CandidateEngine(BuiltinSchemes.XIAOHE, dictionary)
+        assertEquals("你", plain.candidates("ni").first())
+
+        val learned = CandidateEngine(
+            BuiltinSchemes.XIAOHE,
+            dictionary,
+            WordFrequency { word -> if (word == "呢") 1 else 0 },
+        )
+        assertEquals("呢", learned.candidates("ni").first())
+    }
+}
