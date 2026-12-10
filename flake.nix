@@ -110,7 +110,7 @@
         lib = pkgs.lib;
 
         jdk = pkgs.jdk21;
-        gradle = pkgs.gradle_8;
+        gradle = pkgs.gradle_9;
 
         buildToolsVersion = "36.0.0";
 
