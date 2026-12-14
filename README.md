@@ -16,7 +16,9 @@ usable on small windows, including the Galaxy Z Flip cover screen (Flex Window).
 - Offline Chinese dictionary (about 100,000 words/phrases) with single-character
   candidates, phrase completions, and multi-word sentence composition. For
   example, `wode` gives 我的 without 我的 needing to be a dictionary entry, and
-  `woaibeijing` can compose 我爱北京.
+  `woaibeijing` can compose 我爱北京. Candidates for shorter prefixes are shown
+  too, so a phrase can be finished one word at a time; a phrase built that way
+  is remembered and appears directly next time its pinyin is typed.
 - Mixes Chinese and English: the `中` / `EN` key switches modes; Shift switches
   to English for one capitalised word; Chinese punctuation can be disabled.
 - Compact four-row layout automatically used in the Flex Window, split screen

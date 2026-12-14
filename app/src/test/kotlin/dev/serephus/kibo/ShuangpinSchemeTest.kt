@@ -6,6 +6,8 @@ import dev.serephus.kibo.core.DictEntry
 import dev.serephus.kibo.core.KiboDictionary
 import dev.serephus.kibo.core.PINYIN_FINALS
 import dev.serephus.kibo.core.SchemeCodec
+import dev.serephus.kibo.core.UserPhrase
+import dev.serephus.kibo.core.UserPhrases
 import dev.serephus.kibo.core.WordFrequency
 import dev.serephus.kibo.core.ZeroInitialMode
 import org.junit.Assert.assertEquals
@@ -177,50 +179,57 @@ class ShuangpinSchemeTest {
         assertTrue("no 你好", dictionary.entries.any { it.word == "你好" })
 
         val engine = CandidateEngine(BuiltinSchemes.XIAOHE, dictionary)
-        assertEquals("你好", engine.candidates("nihc").first())
-        assertEquals("中国", engine.candidates("vsgo").first())
-        assertEquals("银行", engine.candidates("ybhh").first())
-        assertEquals("重庆", engine.candidates("isqk").first())
+        assertEquals("你好", engine.words("nihc").first())
+        assertEquals("中国", engine.words("vsgo").first())
+        assertEquals("银行", engine.words("ybhh").first())
+        assertEquals("重庆", engine.words("isqk").first())
         assertEquals("ni hao", engine.displayPinyin("nihc"))
 
         val ms = CandidateEngine(BuiltinSchemes.MSPY, dictionary)
-        assertEquals("你好", ms.candidates("nihk").first())
-        assertTrue(ms.candidates("x;").contains("星"))
+        assertEquals("你好", ms.words("nihk").first())
+        assertTrue(ms.words("x;").contains("星"))
 
         val ziguang = CandidateEngine(BuiltinSchemes.ZIGUANG, dictionary)
-        assertEquals("双", ziguang.candidates("ig").first())
-        assertEquals("爱", ziguang.candidates("op").first())
+        assertEquals("双", ziguang.words("ig").first())
+        assertEquals("爱", ziguang.words("op").first())
 
         val nyx = CandidateEngine(BuiltinSchemes.NYX, dictionary)
-        assertEquals("你好", nyx.candidates("nihc").first())
-        assertTrue(nyx.candidates("xf").contains("星"))
-        assertTrue(nyx.candidates("od").contains("爱"))
+        assertEquals("你好", nyx.words("nihc").first())
+        assertTrue(nyx.words("xf").contains("星"))
+        assertTrue(nyx.words("od").contains("爱"))
 
         fun nyxCode(vararg syllables: String): String =
             syllables.joinToString("") { syllable -> nyx.scheme.encode(syllable).first() }
 
         // Sentence composition: multiple dictionary words combined into one
         // candidate even when the complete phrase is not a dictionary entry.
-        assertEquals("我的", nyx.candidates(nyxCode("wo", "de")).first())
-        assertTrue(nyx.candidates(nyxCode("wo", "shi")).contains("我是"))
-        assertTrue(nyx.candidates(nyxCode("wo", "ai", "bei", "jing")).contains("我爱北京"))
-        assertTrue(nyx.candidates(nyxCode("wo", "bu", "zhi", "dao")).contains("我不知道"))
-        assertTrue(nyx.candidates(nyxCode("jin", "tian", "tian", "qi")).contains("今天天气"))
-        assertTrue(nyx.candidates(nyxCode("ni", "hao", "ma")).contains("你好吗"))
-        assertTrue(nyx.candidates(nyxCode("duo", "shao", "qian")).contains("多少钱"))
+        assertEquals("我的", nyx.words(nyxCode("wo", "de")).first())
+        assertTrue(nyx.words(nyxCode("wo", "shi")).contains("我是"))
+        assertTrue(nyx.words(nyxCode("wo", "ai", "bei", "jing")).contains("我爱北京"))
+        assertTrue(nyx.words(nyxCode("wo", "bu", "zhi", "dao")).contains("我不知道"))
+        assertTrue(nyx.words(nyxCode("jin", "tian", "tian", "qi")).contains("今天天气"))
+        assertTrue(nyx.words(nyxCode("ni", "hao", "ma")).contains("你好吗"))
+        assertTrue(nyx.words(nyxCode("duo", "shao", "qian")).contains("多少钱"))
 
         // A single trailing key still produces useful candidates: "wod" is
         // wo + any syllable starting with d, before the final key is typed.
-        val partial = engine.candidates("wod")
+        val partial = engine.words("wod")
         assertEquals("我的", partial.first())
         assertTrue("partial input misses 我对: $partial", partial.contains("我对"))
         assertTrue("partial input misses 我等: $partial", partial.contains("我等"))
         assertTrue("expected several partial candidates: $partial", partial.size >= 6)
 
+        // Prefix candidates let a phrase be assembled one word at a time: 我
+        // consumes only "wo", leaving "de" in the buffer.
+        val wordByWord = engine.candidates("wode")
+        val wo = wordByWord.firstOrNull { it.word == "我" }
+        assertNotNull("missing 我 from the wo prefix", wo)
+        assertEquals(2, wo!!.consumed)
+
         // Curated conversational phrases are present as first-class words.
-        assertEquals("我对", engine.candidates("wodv").first())
-        assertEquals("我想", engine.candidates("woxl").first())
-        assertEquals("谢谢你", engine.candidates("xpxpni").first())
+        assertEquals("我对", engine.words("wodv").first())
+        assertEquals("我想", engine.words("woxl").first())
+        assertEquals("谢谢你", engine.words("xpxpni").first())
     }
 
     @Test
@@ -233,8 +242,8 @@ class ShuangpinSchemeTest {
             ),
         )
         val engine = CandidateEngine(BuiltinSchemes.XIAOHE, dictionary)
-        assertEquals("你好", engine.candidates("nihc").first())
-        assertEquals("你", engine.candidates("ni").first())
+        assertEquals("你好", engine.words("nihc").first())
+        assertEquals("你", engine.words("ni").first())
     }
 
     @Test
@@ -248,13 +257,90 @@ class ShuangpinSchemeTest {
             ),
         )
         val plain = CandidateEngine(BuiltinSchemes.XIAOHE, dictionary)
-        assertEquals("你", plain.candidates("ni").first())
+        assertEquals("你", plain.words("ni").first())
 
         val learned = CandidateEngine(
             BuiltinSchemes.XIAOHE,
             dictionary,
             WordFrequency { word -> if (word == "呢") 1 else 0 },
         )
-        assertEquals("呢", learned.candidates("ni").first())
+        assertEquals("呢", learned.words("ni").first())
+    }
+
+    private fun CandidateEngine.words(buffer: String): List<String> =
+        candidates(buffer).map { it.word }
+
+    @Test
+    fun prefixCandidatesCompleteAWordAtATime() {
+        val dictionary = KiboDictionary(
+            syllables = listOf("wo", "de"),
+            entries = listOf(
+                DictEntry("我", intArrayOf(0), 1000),
+                DictEntry("的", intArrayOf(1), 900),
+            ),
+        )
+        val engine = CandidateEngine(BuiltinSchemes.XIAOHE, dictionary)
+        val candidates = engine.candidates("wode")
+
+        // 我的 is composed from 我 + 的 even though it is not a dictionary
+        // word, and it covers the whole buffer.
+        val phrase = candidates.firstOrNull { it.word == "我的" }
+        assertNotNull("missing composed 我的: ${candidates.map { it.word }}", phrase)
+        assertEquals(4, phrase!!.consumed)
+
+        // 我 only comes from the "wo" prefix, so picking it leaves "de".
+        val first = candidates.firstOrNull { it.word == "我" }
+        assertNotNull("missing prefix candidate 我: ${candidates.map { it.word }}", first)
+        assertEquals(2, first!!.consumed)
+    }
+
+    @Test
+    fun finishingAPhraseAddsItToTheUserDictionary() {
+        val dictionary = KiboDictionary(
+            syllables = listOf("wo", "de"),
+            entries = listOf(
+                DictEntry("我", intArrayOf(0), 1000),
+                DictEntry("的", intArrayOf(1), 900),
+            ),
+        )
+        val store = InMemoryUserPhrases()
+        val engine = CandidateEngine(BuiltinSchemes.XIAOHE, dictionary, userPhrases = store)
+
+        val phrase = engine.candidates("wode").first { it.word == "我的" }
+        assertEquals(2, phrase.syllables.size)
+        engine.learnPhrase(phrase.word, phrase.syllables)
+
+        assertEquals(listOf("我的"), store.startsWith(intArrayOf(0, 1)).map { it.text })
+
+        // The learned phrase is now the first candidate for the same keys.
+        assertEquals("我的", engine.candidates("wode").first().word)
+    }
+
+    @Test
+    fun existingDictionaryWordsAreNotRelearned() {
+        val dictionary = KiboDictionary(
+            syllables = listOf("ni", "hao"),
+            entries = listOf(DictEntry("你好", intArrayOf(0, 1), 1000)),
+        )
+        val store = InMemoryUserPhrases()
+        val engine = CandidateEngine(BuiltinSchemes.XIAOHE, dictionary, userPhrases = store)
+
+        engine.learnPhrase("你好", intArrayOf(0, 1))
+        assertTrue(store.startsWith(intArrayOf(0, 1)).isEmpty())
+    }
+
+    private class InMemoryUserPhrases : UserPhrases {
+        private val entries = ArrayList<UserPhrase>()
+
+        override fun startsWith(prefix: IntArray): List<UserPhrase> = entries.filter { phrase ->
+            phrase.syllables.size >= prefix.size &&
+                prefix.indices.all { phrase.syllables[it] == prefix[it] }
+        }
+
+        override fun record(text: String, syllables: IntArray) {
+            val previous = entries.firstOrNull { it.text == text }
+            entries.remove(previous)
+            entries.add(UserPhrase(text, syllables.copyOf(), (previous?.count ?: 0) + 1))
+        }
     }
 }
