@@ -51,6 +51,7 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
     // Set while we replace part of the composing region ourselves. Selection
     // callbacks fired in the middle of that must not discard the leftover keys.
     private var updatingComposition = false
+    private var compositionUpdate = 0
 
     // Text and pronunciation committed since the last buffer reset. When the
     // user finishes a word-by-word phrase this is fed back into the user
@@ -334,7 +335,7 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
 
     private fun commitWord(word: String, learn: Boolean = true) {
         val connection = currentInputConnection
-        updatingComposition = true
+        val update = beginCompositionUpdate()
         try {
             if (connection != null) {
                 connection.commitText(word, 1)
@@ -347,7 +348,7 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
             resetSession()
             render()
         } finally {
-            updatingComposition = false
+            endCompositionUpdate(update)
         }
     }
 
@@ -361,7 +362,7 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
         val connection = currentInputConnection
         val consumed = candidate.consumed.coerceIn(1, buffer.length)
 
-        updatingComposition = true
+        val update = beginCompositionUpdate()
         connection?.beginBatchEdit()
         try {
             connection?.commitText(candidate.word, 1)
@@ -384,7 +385,21 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
             }
         } finally {
             connection?.endBatchEdit()
-            updatingComposition = false
+            endCompositionUpdate(update)
+        }
+    }
+
+    private fun beginCompositionUpdate(): Int {
+        compositionUpdate++
+        updatingComposition = true
+        return compositionUpdate
+    }
+
+    private fun endCompositionUpdate(update: Int) {
+        // Selection callbacks may arrive after the call returns; keep ignoring
+        // them for the rest of this main-loop turn.
+        handler.post {
+            if (compositionUpdate == update) updatingComposition = false
         }
     }
 
