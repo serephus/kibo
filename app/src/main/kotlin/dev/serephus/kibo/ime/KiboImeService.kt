@@ -48,6 +48,10 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
     private var composing = false
     private var destroyed = false
 
+    // Set while we replace part of the composing region ourselves. Selection
+    // callbacks fired in the middle of that must not discard the leftover keys.
+    private var updatingComposition = false
+
     // Text and pronunciation committed since the last buffer reset. When the
     // user finishes a word-by-word phrase this is fed back into the user
     // dictionary so the phrase can be picked directly next time.
@@ -148,7 +152,14 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
             candidatesStart,
             candidatesEnd,
         )
-        if (buffer.isNotEmpty() && candidatesStart < 0 && candidatesEnd < 0) {
+        // Committing part of a composition replaces the composing region for a
+        // moment, which shows up here as "no composing text". Do not mistake
+        // that for the editor cancelling the composition.
+        if (!updatingComposition &&
+            buffer.isNotEmpty() &&
+            candidatesStart < 0 &&
+            candidatesEnd < 0
+        ) {
             clearBuffer()
         }
     }
@@ -323,16 +334,21 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
 
     private fun commitWord(word: String, learn: Boolean = true) {
         val connection = currentInputConnection
-        if (connection != null) {
-            connection.commitText(word, 1)
-            connection.finishComposingText()
+        updatingComposition = true
+        try {
+            if (connection != null) {
+                connection.commitText(word, 1)
+                connection.finishComposingText()
+            }
+            composing = false
+            if (learn) userFrequency.record(word)
+            buffer.clear()
+            candidates = emptyList()
+            resetSession()
+            render()
+        } finally {
+            updatingComposition = false
         }
-        composing = false
-        if (learn) userFrequency.record(word)
-        buffer.clear()
-        candidates = emptyList()
-        resetSession()
-        render()
     }
 
     /**
@@ -344,22 +360,31 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
         if (buffer.isEmpty()) return
         val connection = currentInputConnection
         val consumed = candidate.consumed.coerceIn(1, buffer.length)
-        if (connection != null) connection.commitText(candidate.word, 1)
 
-        userFrequency.record(candidate.word)
-        sessionText.append(candidate.word)
-        for (id in candidate.syllables) sessionSyllables.add(id)
-        sessionSegments++
-        buffer.delete(0, consumed)
+        updatingComposition = true
+        connection?.beginBatchEdit()
+        try {
+            connection?.commitText(candidate.word, 1)
+            userFrequency.record(candidate.word)
+            sessionText.append(candidate.word)
+            for (id in candidate.syllables) sessionSyllables.add(id)
+            sessionSegments++
+            buffer.delete(0, consumed)
 
-        if (buffer.isEmpty()) {
-            composing = false
-            connection?.finishComposingText()
-            finishSession()
-            candidates = emptyList()
-            render()
-        } else {
-            refreshCandidates()
+            if (buffer.isEmpty()) {
+                composing = false
+                connection?.finishComposingText()
+                finishSession()
+                candidates = emptyList()
+                render()
+            } else {
+                // Install the leftover keys as the new composing text before
+                // the batch ends, so the editor never observes a gap.
+                refreshCandidates()
+            }
+        } finally {
+            connection?.endBatchEdit()
+            updatingComposition = false
         }
     }
 
