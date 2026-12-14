@@ -18,6 +18,7 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.OverScroller
+import dev.serephus.kibo.core.Candidate
 import dev.serephus.kibo.core.CompactMode
 import kotlin.math.abs
 import kotlin.math.max
@@ -31,7 +32,7 @@ data class KeyboardUiState(
     val chinesePunctuation: Boolean = true,
     val haptics: Boolean = true,
     val compactMode: CompactMode = CompactMode.AUTO,
-    val candidates: List<String> = emptyList(),
+    val candidates: List<Candidate> = emptyList(),
     val preedit: String = "",
     val status: String = "",
 )
@@ -48,7 +49,7 @@ class KeyboardView @JvmOverloads constructor(
 
     interface Listener {
         fun onKey(action: KeyAction)
-        fun onCandidate(word: String)
+        fun onCandidate(candidate: Candidate)
         fun onStatusClick()
     }
 
@@ -287,7 +288,8 @@ class KeyboardView @JvmOverloads constructor(
         // Measure first so the scroll range is known before placing the row.
         val labels = ArrayList<String>(candidates.size)
         var contentWidth = 0f
-        for (text in candidates) {
+        for (candidate in candidates) {
+            val text = candidate.word
             val label = if (candidatePaint.measureText(text) > maxLabelWidth) {
                 TextUtils.ellipsize(
                     text,

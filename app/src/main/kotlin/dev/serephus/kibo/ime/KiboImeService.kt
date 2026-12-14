@@ -12,6 +12,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.core.view.WindowInsetsCompat
 import dev.serephus.kibo.MainActivity
 import dev.serephus.kibo.core.BuiltinSchemes
+import dev.serephus.kibo.core.Candidate
 import dev.serephus.kibo.core.CandidateEngine
 import dev.serephus.kibo.core.CompactMode
 import dev.serephus.kibo.core.DictionaryStore
@@ -19,6 +20,7 @@ import dev.serephus.kibo.core.KiboDictionary
 import dev.serephus.kibo.core.KiboPrefs
 import dev.serephus.kibo.core.ShuangpinScheme
 import dev.serephus.kibo.core.UserFrequency
+import dev.serephus.kibo.core.UserPhraseStore
 import kotlin.math.max
 
 class KiboImeService : InputMethodService(), KeyboardView.Listener {
@@ -30,6 +32,7 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
     private var dictionary: KiboDictionary? = null
     private var engine: CandidateEngine? = null
     private lateinit var userFrequency: UserFrequency
+    private var userPhrases: UserPhraseStore? = null
 
     private var scheme: ShuangpinScheme = BuiltinSchemes.XIAOHE
     private var preset: LayoutPreset = LayoutPreset.QWERTY
@@ -41,9 +44,16 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
     private var compactMode = CompactMode.AUTO
 
     private val buffer = StringBuilder()
-    private var candidates: List<String> = emptyList()
+    private var candidates: List<Candidate> = emptyList()
     private var composing = false
     private var destroyed = false
+
+    // Text and pronunciation committed since the last buffer reset. When the
+    // user finishes a word-by-word phrase this is fed back into the user
+    // dictionary so the phrase can be picked directly next time.
+    private val sessionText = StringBuilder()
+    private val sessionSyllables = ArrayList<Int>()
+    private var sessionSegments = 0
 
     private val preferencesListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
@@ -156,8 +166,8 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
         }
     }
 
-    override fun onCandidate(word: String) {
-        commitWord(word)
+    override fun onCandidate(candidate: Candidate) {
+        commitCandidate(candidate)
     }
 
     override fun onStatusClick() {
@@ -190,14 +200,16 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun rebuildEngine() {
-        engine = dictionary?.let { CandidateEngine(scheme, it, userFrequency) }
+        val loaded = dictionary ?: return
+        val phrases = userPhrases ?: UserPhraseStore(this, loaded).also { userPhrases = it }
+        engine = CandidateEngine(scheme, loaded, userFrequency, phrases)
         refreshCandidates()
     }
 
     private fun handleLetter(char: Char) {
         if (chinese) {
             if (char == ';' && !scheme.usesSemicolon) {
-                commitFirstOrRaw()
+                commitComposition()
                 commitText(if (chinesePunctuation) "；" else ";")
                 return
             }
@@ -218,14 +230,14 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun handleLiteral(text: String) {
-        commitFirstOrRaw()
+        commitComposition()
         commitText(text)
     }
 
     private fun handleShift() {
         if (chinese) {
             // In Chinese mode Shift is a quick way to type one Latin word.
-            if (buffer.isNotEmpty()) commitFirstOrRaw()
+            if (buffer.isNotEmpty()) commitComposition()
             chinese = false
             shift = true
             caps = false
@@ -246,6 +258,7 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
     private fun handleBackspace() {
         if (buffer.isNotEmpty()) {
             buffer.deleteCharAt(buffer.lastIndex)
+            if (buffer.isEmpty()) resetSession()
             refreshCandidates()
         } else {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
@@ -273,7 +286,7 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun handleLanguage() {
-        if (buffer.isNotEmpty()) commitFirstOrRaw()
+        if (buffer.isNotEmpty()) commitComposition()
         chinese = !chinese
         shift = false
         caps = false
@@ -318,7 +331,36 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
         if (learn) userFrequency.record(word)
         buffer.clear()
         candidates = emptyList()
+        resetSession()
         render()
+    }
+
+    /**
+     * Commit [candidate] and consume only the keys it covers. If the buffer is
+     * not empty afterwards the leftover pinyin keeps composing, which is what
+     * lets a phrase be finished one word at a time.
+     */
+    private fun commitCandidate(candidate: Candidate) {
+        if (buffer.isEmpty()) return
+        val connection = currentInputConnection
+        val consumed = candidate.consumed.coerceIn(1, buffer.length)
+        if (connection != null) connection.commitText(candidate.word, 1)
+
+        userFrequency.record(candidate.word)
+        sessionText.append(candidate.word)
+        for (id in candidate.syllables) sessionSyllables.add(id)
+        sessionSegments++
+        buffer.delete(0, consumed)
+
+        if (buffer.isEmpty()) {
+            composing = false
+            connection?.finishComposingText()
+            finishSession()
+            candidates = emptyList()
+            render()
+        } else {
+            refreshCandidates()
+        }
     }
 
     private fun commitRaw() {
@@ -335,14 +377,44 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
         commitWord(letters, learn = false)
     }
 
+    /** Space commits the highlighted candidate; a partial one keeps composing. */
     private fun commitFirstOrRaw() {
         if (buffer.isEmpty()) return
         val first = candidates.firstOrNull()
         if (first != null) {
-            commitWord(first)
+            commitCandidate(first)
         } else {
             commitRaw()
         }
+    }
+
+    /**
+     * Finish the whole composition at once, for punctuation and mode switches
+     * where leaving keys behind would put them after the new text.
+     */
+    private fun commitComposition() {
+        if (buffer.isEmpty()) return
+        val full = candidates.firstOrNull { it.consumed >= buffer.length }
+        if (full != null) {
+            commitCandidate(full)
+        } else {
+            commitRaw()
+        }
+    }
+
+    private fun finishSession() {
+        val text = sessionText.toString()
+        val syllables = sessionSyllables.toIntArray()
+        if (sessionSegments > 0 && text.isNotEmpty() && syllables.isNotEmpty()) {
+            engine?.learnPhrase(text, syllables)
+        }
+        resetSession()
+    }
+
+    private fun resetSession() {
+        sessionText.setLength(0)
+        sessionSyllables.clear()
+        sessionSegments = 0
     }
 
     private fun commitText(text: String) {
@@ -354,6 +426,7 @@ class KiboImeService : InputMethodService(), KeyboardView.Listener {
         buffer.clear()
         candidates = emptyList()
         composing = false
+        resetSession()
         if (::keyboardView.isInitialized) {
             val connection = currentInputConnection
             if (connection != null) {

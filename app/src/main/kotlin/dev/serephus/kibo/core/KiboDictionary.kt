@@ -13,6 +13,8 @@ data class DictEntry(
 data class CandidateHit(
     val word: String,
     val score: Long,
+    /** Pronunciation of [word]; used to see how much of the typed buffer it covers. */
+    val syllables: IntArray,
 )
 
 /**
@@ -42,7 +44,7 @@ class KiboDictionary(
 
     fun candidate(prefix: IntArray, limit: Int): List<CandidateHit> {
         if (prefix.isEmpty() || limit <= 0) return emptyList()
-        val found = LinkedHashMap<String, Long>()
+        val found = LinkedHashMap<String, CandidateHit>()
 
         if (prefix.size == 1) {
             val list = byFirstSyllable.getOrNull(prefix[0]) ?: return emptyList()
@@ -68,10 +70,9 @@ class KiboDictionary(
             }
         }
 
-        return found.entries
-            .sortedWith(compareByDescending<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
+        return found.values
+            .sortedWith(compareByDescending<CandidateHit> { it.score }.thenBy { it.word })
             .take(limit)
-            .map { CandidateHit(it.key, it.value) }
     }
 
     /**
@@ -99,10 +100,12 @@ class KiboDictionary(
         return result
     }
 
-    private fun add(found: MutableMap<String, Long>, entry: DictEntry, prefixSize: Int) {
+    private fun add(found: MutableMap<String, CandidateHit>, entry: DictEntry, prefixSize: Int) {
         val value = score(entry, exact = entry.syllables.size == prefixSize)
         val previous = found[entry.word]
-        if (previous == null || value > previous) found[entry.word] = value
+        if (previous == null || value > previous.score) {
+            found[entry.word] = CandidateHit(entry.word, value, entry.syllables)
+        }
     }
 
     private fun score(entry: DictEntry, exact: Boolean): Long =
