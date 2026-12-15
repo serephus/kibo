@@ -18,6 +18,15 @@ class KeyboardLayoutsTest {
             chinesePunctuation = false,
         ).rows.map { row -> row.keys.map { it.label } }
 
+    private fun letterRows(preset: LayoutPreset): List<String> {
+        val rows = labels(preset)
+        return listOf(
+            rows[0].joinToString(""),
+            rows[1].joinToString(""),
+            rows[2].subList(1, rows[2].size - 1).joinToString(""),
+        )
+    }
+
     @Test
     fun qwertyRows() {
         val rows = labels(LayoutPreset.QWERTY)
@@ -33,6 +42,53 @@ class KeyboardLayoutsTest {
         assertEquals("qwdfkjurl;".toList().map { it.toString() }, rows[0])
         assertEquals("asetgynioh".toList().map { it.toString() }, rows[1])
         assertEquals(listOf("⇧", "z", "x", "c", "v", "b", "p", "m", "⌫"), rows[2])
+    }
+
+    @Test
+    fun alternateLayoutRows() {
+        assertEquals(
+            listOf("qjkpyfgcrl", "aoeuidhtns", ";xbmwvz"),
+            letterRows(LayoutPreset.DVORAK),
+        )
+        assertEquals(
+            listOf("qwfpgjluy;", "arstdhneio", "zxcvbkm"),
+            letterRows(LayoutPreset.COLEMAK),
+        )
+        assertEquals(
+            listOf("qwfpbjluy;", "arstgmneio", "zxcdvkh"),
+            letterRows(LayoutPreset.COLEMAK_DH),
+        )
+        assertEquals(
+            listOf("qdrwbjfup;", "ashtgyneoi", "zxmcvkl"),
+            letterRows(LayoutPreset.WORKMAN),
+        )
+        assertEquals(
+            listOf("qwertzuiop", "asdfghjkl;", "yxcvbnm"),
+            letterRows(LayoutPreset.QWERTZ),
+        )
+        assertEquals(
+            listOf("azertyuiop", "qsdfghjklm", "wxcvbn;"),
+            letterRows(LayoutPreset.AZERTY),
+        )
+    }
+
+    @Test
+    fun everyPresetHasAllLettersAndSemicolon() {
+        for (preset in LayoutPreset.entries) {
+            val rows = labels(preset)
+            val letters = letterRows(preset)
+            val all = letters.joinToString("")
+            assertEquals(preset.label, 26 + 1, all.length)
+            assertEquals(
+                preset.label,
+                (('a'..'z') + ';').sorted(),
+                all.toList().sorted(),
+            )
+            assertEquals("${preset.label} should have ten top-row keys", 10, letters[0].length)
+            assertEquals("${preset.label} should have ten home-row keys", 10, letters[1].length)
+            assertEquals("${preset.label} should have seven bottom-row keys", 7, letters[2].length)
+            assertEquals("${preset.label} bottom row with shift and backspace", 9, rows[2].size)
+        }
     }
 
     @Test

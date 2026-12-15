@@ -3,6 +3,12 @@ package dev.serephus.kibo.ime
 enum class LayoutPreset(val id: String, val label: String) {
     QWERTY("qwerty", "QWERTY"),
     NORMAN("norman", "Norman"),
+    DVORAK("dvorak", "Dvorak"),
+    COLEMAK("colemak", "Colemak"),
+    COLEMAK_DH("colemak-dh", "Colemak-DH"),
+    WORKMAN("workman", "Workman"),
+    QWERTZ("qwertz", "QWERTZ"),
+    AZERTY("azerty", "AZERTY"),
     ;
 
     companion object {
@@ -36,26 +42,63 @@ data class KeyRow(val keys: List<KeyDef>)
 data class KeyboardPage(val rows: List<KeyRow>)
 
 /**
- * Layout data. QWERTY and Norman share the same four-row shape so the geometry
- * never changes when switching; only the letters move.
+ * Layout data. Every preset shares the same four-row shape (ten keys, ten keys,
+ * seven letters, then the bottom bar) so the geometry never changes when
+ * switching; only the letters move. Each preset includes all 26 letters plus `;`
+ * so Shuangpin schemes that put `ing` on the semicolon (Microsoft, Sogou,
+ * Ziguang) remain fully typeable.
  *
- * The home row deliberately has ten slots, including `;`. Shuangpin schemes
- * that put `ing` on the semicolon (Microsoft, Sogou, Ziguang) need it within
- * reach, and Norman's own home row is ten keys wide.
+ * Dvorak is compacted into ten slots per row: `q`, `j` and `k` take the three
+ * leftmost top-row punctuation slots, keeping `p..l` and the home row in their
+ * familiar positions, and `;` stays at the bottom left.
  */
 object KeyboardLayouts {
 
-    private val qwertyRows = listOf(
-        "qwertyuiop".map { letter(it) },
-        "asdfghjkl;".map { letter(it) },
-        "zxcvbnm".map { letter(it) },
+    private val layouts: Map<LayoutPreset, List<List<KeyDef>>> = mapOf(
+        LayoutPreset.QWERTY to rows(
+            "qwertyuiop",
+            "asdfghjkl;",
+            "zxcvbnm",
+        ),
+        LayoutPreset.NORMAN to rows(
+            "qwdfkjurl;",
+            "asetgynioh",
+            "zxcvbpm",
+        ),
+        LayoutPreset.DVORAK to rows(
+            "qjkpyfgcrl",
+            "aoeuidhtns",
+            ";xbmwvz",
+        ),
+        LayoutPreset.COLEMAK to rows(
+            "qwfpgjluy;",
+            "arstdhneio",
+            "zxcvbkm",
+        ),
+        LayoutPreset.COLEMAK_DH to rows(
+            "qwfpbjluy;",
+            "arstgmneio",
+            "zxcdvkh",
+        ),
+        LayoutPreset.WORKMAN to rows(
+            "qdrwbjfup;",
+            "ashtgyneoi",
+            "zxmcvkl",
+        ),
+        LayoutPreset.QWERTZ to rows(
+            "qwertzuiop",
+            "asdfghjkl;",
+            "yxcvbnm",
+        ),
+        LayoutPreset.AZERTY to rows(
+            "azertyuiop",
+            "qsdfghjklm",
+            "wxcvbn;",
+        ),
     )
 
-    private val normanRows = listOf(
-        "qwdfkjurl;".map { letter(it) },
-        "asetgynioh".map { letter(it) },
-        "zxcvbpm".map { letter(it) },
-    )
+    private fun rows(vararg rows: String): List<List<KeyDef>> =
+        rows.map { row -> row.map { letter(it) } }
 
     fun letterPage(
         preset: LayoutPreset,
@@ -64,10 +107,7 @@ object KeyboardLayouts {
         chinese: Boolean,
         chinesePunctuation: Boolean,
     ): KeyboardPage {
-        val rows = when (preset) {
-            LayoutPreset.QWERTY -> qwertyRows
-            LayoutPreset.NORMAN -> normanRows
-        }
+        val rows = layouts.getValue(preset)
         val uppercase = shift || caps
         val letterRows = rows.mapIndexed { index, letters ->
             val keys = letters.map { key ->

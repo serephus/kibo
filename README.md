@@ -1,8 +1,8 @@
 # Kibo
 
-An offline Shuangpin (双拼) input method for Android, with selectable QWERTY and
-Norman layouts and a fully editable Shuangpin scheme. It is designed to stay
-usable on small windows, including the Galaxy Z Flip cover screen (Flex Window).
+An offline Shuangpin (双拼) input method for Android, with selectable keyboard
+layouts and a fully editable Shuangpin scheme. It is designed to stay usable on
+small windows, including the Galaxy Z Flip cover screen (Flex Window).
 
 ## Features
 
@@ -11,8 +11,10 @@ usable on small windows, including the Galaxy Z Flip cover screen (Flex Window).
   Sogou 搜狗, Ziguang 紫光 and ABC 智能ABC.
 - Custom Shuangpin scheme: every final, the zh/ch/sh keys and the zero-initial
   rule are editable, with a live preview of sample encodings.
-- QWERTY and Norman keyboard layouts. Both have a home-row `;` so the schemes
-  that put `ing` on the semicolon are fully typeable.
+- Keyboard layout presets: QWERTY, Norman, Dvorak, Colemak, Colemak-DH,
+  Workman, QWERTZ and AZERTY. Every preset keeps the same four-row shape and
+  includes `;`, so the schemes that put `ing` on the semicolon are fully
+  typeable.
 - Offline Chinese dictionary (about 100,000 words/phrases) with single-character
   candidates, phrase completions, and multi-word sentence composition. For
   example, `wode` gives 我的 without 我的 needing to be a dictionary entry, and
@@ -270,7 +272,7 @@ app/src/main/kotlin/dev/serephus/kibo/
   ime/
     KiboImeService.kt          # InputMethodService, composing text, commits
     KeyboardView.kt            # custom-drawn keyboard, candidates, touch, repeat
-    KeyboardLayouts.kt         # QWERTY / Norman pages, symbols, key actions
+    KeyboardLayouts.kt         # layout presets, symbols, key actions
   ui/
     KiboApp.kt                 # Compose settings screen
     CustomSchemeEditor.kt      # live custom scheme editor
