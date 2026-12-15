@@ -58,6 +58,7 @@ import dev.serephus.kibo.core.BuiltinSchemes
 import dev.serephus.kibo.core.CompactMode
 import dev.serephus.kibo.core.KiboPrefs
 import dev.serephus.kibo.core.ShuangpinScheme
+import dev.serephus.kibo.ime.KeyboardLayouts
 import dev.serephus.kibo.ime.LayoutPreset
 
 private enum class Screen { SETTINGS, CUSTOM }
@@ -234,23 +235,16 @@ private fun SettingsScreen(
         item {
             SectionTitle("Keyboard layout")
             Text(
-                text = "Norman keeps the same four-row shape as QWERTY; only the letters move.",
+                text = "Every layout keeps the same four-row shape; only the letters move.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        item {
+        items(LayoutPreset.entries) { preset ->
             LayoutOption(
-                preset = LayoutPreset.QWERTY,
-                selected = layout == LayoutPreset.QWERTY,
-                onClick = { onLayout(LayoutPreset.QWERTY) },
-            )
-        }
-        item {
-            LayoutOption(
-                preset = LayoutPreset.NORMAN,
-                selected = layout == LayoutPreset.NORMAN,
-                onClick = { onLayout(LayoutPreset.NORMAN) },
+                preset = preset,
+                selected = layout == preset,
+                onClick = { onLayout(preset) },
             )
         }
 
@@ -472,10 +466,21 @@ private fun LayoutOption(
     }
 }
 
-private fun previewRows(preset: LayoutPreset): String = when (preset) {
-    LayoutPreset.QWERTY -> "q w e r t y u i o p\n a s d f g h j k l ;\n  ⇧ z x c v b n m ⌫"
-    LayoutPreset.NORMAN -> "q w d f k j u r l ;\n a s e t g y n i o h\n  ⇧ z x c v b p m ⌫"
-}
+private fun previewRows(preset: LayoutPreset): String =
+    KeyboardLayouts.letterPage(
+        preset = preset,
+        shift = false,
+        caps = false,
+        chinese = false,
+        chinesePunctuation = false,
+    ).rows.take(3).mapIndexed { index, row ->
+        val keys = row.keys.joinToString(" ") { it.label }
+        when (index) {
+            0 -> keys
+            1 -> " $keys"
+            else -> "  $keys"
+        }
+    }.joinToString("\n")
 
 @Composable
 private fun SchemeOption(
